@@ -18,4 +18,4 @@ cd client
 npm install
 npm run dev
 ```
-Open the URL printed by Vite (typically `http://localhost:5173`) in two browser tabs, create a room in the first tab, and join with the same Room ID and passcode in the second tab.
+
