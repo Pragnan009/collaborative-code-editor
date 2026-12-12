@@ -3,7 +3,7 @@ import Editor from '@monaco-editor/react';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { MonacoBinding } from 'y-monaco';
-import { STARTER_CODE } from '../starterCode.js';
+import { STARTER_CODE } from '../basiccode.js';
 
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:1234';
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
