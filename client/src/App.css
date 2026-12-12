@@ -130,37 +130,223 @@ body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background:
   color: #fff;
   border-bottom: 1px solid #333;
 }
-.topbar button { margin-left: auto; padding: 6px 12px; cursor: pointer; }
-.topbar select {
-  background: #2d2d2d;
-  color: #fff;
-  border: 1px solid #444;
-  padding: 4px 8px;
-  border-radius: 4px;
+.topbar-brand { font-weight: 600; font-size: 14px; color: #60a5fa; }
+.leave-btn {
+  margin-left: auto;
+  padding: 6px 12px;
+  border: 1px solid #30363d;
+  border-radius: 6px;
+  background: #21262d;
+  color: #e6edf3;
+  cursor: pointer;
+}
+.leave-btn:hover { background: #30363d; }
+
+.editor-body {
+  display: flex;
+  height: calc(100vh - 48px);
 }
 
-.user-list {
+.sidebar {
+  width: 260px;
+  flex-shrink: 0;
+  background: #161b22;
+  border-right: 1px solid #30363d;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+}
+
+.editor-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0d1117;
+}
+
+.editor-tabbar {
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px 0 0;
+  background: #161b22;
+  border-bottom: 1px solid #30363d;
+}
+
+.editor-tab {
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  background: #0d1117;
+  border-right: 1px solid #30363d;
+  border-top: 2px solid #3b82f6;
+  font-size: 13px;
+  color: #e6edf3;
+}
+
+.tab-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #3b82f6;
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.font-label {
+  font-size: 11px;
+  color: #8b949e;
+  min-width: 32px;
+  text-align: center;
+}
+
+.editor-canvas {
+  flex: 1;
+  min-height: 0;
+}
+
+.editor-statusbar {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  background: #161b22;
+  border-top: 1px solid #30363d;
+  font-size: 11px;
+  color: #8b949e;
+}
+
+.status-lang {
+  margin-left: auto;
+  color: #c9d1d9;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-label {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #8b949e;
+}
+
+.status-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  overflow-x: auto;
+  font-size: 13px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0d1117;
+  border: 1px solid #30363d;
 }
 
-.user-badge {
-  display: inline-flex;
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.status-dot.connected { background: #22c55e; }
+.status-dot.connecting { background: #f59e0b; }
+.status-dot.disconnected { background: #ef4444; }
+
+.info-box {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #0d1117;
+  border: 1px solid #30363d;
+}
+
+.info-box code {
+  font-size: 13px;
+  color: #e6edf3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.info-actions { display: flex; gap: 4px; }
+
+.mini-btn {
   padding: 3px 8px;
-  border: 1px solid;
-  border-radius: 999px;
-  font-size: 12px;
-  background: #252526;
+  font-size: 11px;
+  border-radius: 5px;
+  border: 1px solid #30363d;
+  background: #21262d;
+  color: #c9d1d9;
+  cursor: pointer;
+}
+.mini-btn:hover { background: #30363d; }
+
+.sidebar-select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid #30363d;
+  background: #0d1117;
+  color: #e6edf3;
+  font-size: 13px;
+  outline: none;
+  cursor: pointer;
+}
+.sidebar-select:focus { border-color: #3b82f6; }
+
+.sidebar-users {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebar-user {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #0d1117;
+  border: 1px solid #30363d;
 }
 
 .dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.user-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.you-tag {
+  margin-left: auto;
+  font-size: 11px;
+  color: #8b949e;
 }
 
 /* Remote cursor & selection highlight for y-monaco */

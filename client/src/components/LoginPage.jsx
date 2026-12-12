@@ -1,5 +1,7 @@
 import { useState } from 'react';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:1234';
+
 export default function LoginPage({ onJoin }) {
   const [name, setName] = useState('');
   const [roomId, setRoomId] = useState('');
@@ -21,7 +23,7 @@ export default function LoginPage({ onJoin }) {
     const trimmedRoom = roomId.trim();
 
     try {
-      const res = await fetch(`http://localhost:1234/${mode}`, {
+      const res = await fetch(`${API_URL}/${mode}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ roomId: trimmedRoom, passcode }),
@@ -33,7 +35,7 @@ export default function LoginPage({ onJoin }) {
         return;
       }
 
-      onJoin({ name: name.trim(), roomId: trimmedRoom });
+      onJoin({ name: name.trim(), roomId: trimmedRoom, passcode });
     } catch {
       setError('Cannot reach server. Is server.js running?');
     } finally {

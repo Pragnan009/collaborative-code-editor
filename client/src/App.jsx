@@ -14,6 +14,7 @@ export default function App() {
     <EditorPage
       name={session.name}
       roomId={session.roomId}
+      passcode={session.passcode}
       onLeave={() => setSession(null)}
     />
   );

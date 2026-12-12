@@ -3,6 +3,7 @@ const WebSocket = require('ws');
 const { setupWSConnection } = require('y-websocket/bin/utils');
 
 const rooms = new Map(); // roomId -> passcode
+const roomClients = new Map(); // roomId -> active connection count
 
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -51,7 +52,22 @@ const server = http.createServer((req, res) => {
 });
 
 const wss = new WebSocket.Server({ server });
+
 wss.on('connection', (conn, req) => {
+  const roomId = decodeURIComponent((req.url || '/').slice(1).split('?')[0]);
+  roomClients.set(roomId, (roomClients.get(roomId) || 0) + 1);
+
+  conn.on('close', () => {
+    const remaining = (roomClients.get(roomId) || 1) - 1;
+    if (remaining <= 0) {
+      roomClients.delete(roomId);
+      rooms.delete(roomId);
+      console.log(`Room deleted (empty): ${roomId}`);
+    } else {
+      roomClients.set(roomId, remaining);
+    }
+  });
+
   setupWSConnection(conn, req);
 });
 
