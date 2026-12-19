@@ -3,34 +3,67 @@ import Editor from '@monaco-editor/react';
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import { MonacoBinding } from 'y-monaco';
-import { STARTER_CODE } from '../starterCode.js';
+import { STARTER_CODE } from '../basiccode.js';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:1234';
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:1234';
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
-const LANGUAGES = [
-  { label: 'JavaScript', value: 'javascript', ext: 'js' },
-  { label: 'TypeScript', value: 'typescript', ext: 'ts' },
-  { label: 'Python', value: 'python', ext: 'py' },
-  { label: 'C', value: 'c', ext: 'c' },
-  { label: 'C++', value: 'cpp', ext: 'cpp' },
-  { label: 'HTML', value: 'html', ext: 'html' },
-  { label: 'CSS', value: 'css', ext: 'css' },
-  { label: 'JSON', value: 'json', ext: 'json' },
-];
+const RUNNABLE = new Set(['javascript', 'typescript', 'python', 'c', 'cpp']);
+
+const EXT_TO_LANG = {
+  js: { label: 'JavaScript', value: 'javascript' },
+  jsx: { label: 'JavaScript', value: 'javascript' },
+  ts: { label: 'TypeScript', value: 'typescript' },
+  tsx: { label: 'TypeScript', value: 'typescript' },
+  py: { label: 'Python', value: 'python' },
+  c: { label: 'C', value: 'c' },
+  cpp: { label: 'C++', value: 'cpp' },
+  cc: { label: 'C++', value: 'cpp' },
+  h: { label: 'C', value: 'c' },
+  hpp: { label: 'C++', value: 'cpp' },
+  html: { label: 'HTML', value: 'html' },
+  css: { label: 'CSS', value: 'css' },
+  json: { label: 'JSON', value: 'json' },
+};
+
+function getLangFromFilename(filename) {
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  return EXT_TO_LANG[ext] || { label: 'Plain Text', value: 'plaintext' };
+}
 
 export default function EditorPage({ name, roomId, passcode, onLeave }) {
   const [users, setUsers] = useState([]);
-  const [language, setLanguage] = useState('javascript');
+  const [files, setFiles] = useState(['main.js']);
+  const [activeFile, setActiveFile] = useState('main.js');
+  const [newFileName, setNewFileName] = useState('');
+  const [fileError, setFileError] = useState('');
+  const [manageFiles, setManageFiles] = useState(false);
+
   const [status, setStatus] = useState('connecting');
   const [myClientId, setMyClientId] = useState(null);
   const [showPasscode, setShowPasscode] = useState(false);
   const [copiedField, setCopiedField] = useState('');
   const [fontSize, setFontSize] = useState(14);
   const [cursorPos, setCursorPos] = useState({ lineNumber: 1, column: 1 });
+  const [editorReady, setEditorReady] = useState(false);
+
+  const [running, setRunning] = useState(false);
+  const [stdin, setStdin] = useState('');
+  const [showConsole, setShowConsole] = useState(false);
+  const [output, setOutput] = useState({
+    stdout: '',
+    stderr: '',
+    exitCode: null,
+    ranBy: '',
+    file: '',
+  });
 
   const cleanupRef = useRef(null);
-  const ytextRef = useRef(null);
-  const ymetaRef = useRef(null);
+  const bindingRef = useRef(null);
+  const ydocRef = useRef(null);
+  const yfilesRef = useRef(null);
+  const youtputRef = useRef(null);
+  const providerRef = useRef(null);
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
 
@@ -39,13 +72,43 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
   }, []);
 
   useEffect(() => {
+    if (!editorReady || !activeFile) return;
+
+    const editor = editorRef.current;
     const monaco = monacoRef.current;
-    const model = editorRef.current?.getModel();
-    if (monaco && model && language !== 'javascript' && language !== 'typescript') {
+    const ydoc = ydocRef.current;
+    const provider = providerRef.current;
+    if (!editor || !monaco || !ydoc || !provider) return;
+
+    bindingRef.current?.destroy();
+    bindingRef.current = null;
+
+    const lang = getLangFromFilename(activeFile);
+    const uri = monaco.Uri.parse(`file:///${activeFile}`);
+    let model = monaco.editor.getModel(uri);
+
+    if (!model) {
+      model = monaco.editor.createModel('', lang.value, uri);
+    } else {
+      monaco.editor.setModelLanguage(model, lang.value);
+    }
+
+    model.setEOL(0);
+    editor.setModel(model);
+
+    if (lang.value !== 'javascript' && lang.value !== 'typescript') {
       monaco.editor.setModelMarkers(model, 'javascript', []);
       monaco.editor.setModelMarkers(model, 'typescript', []);
     }
-  }, [language]);
+
+    const ytext = ydoc.getText(`file:${activeFile}`);
+    bindingRef.current = new MonacoBinding(
+      ytext,
+      model,
+      new Set([editor]),
+      provider.awareness
+    );
+  }, [editorReady, activeFile]);
 
   function handleBeforeMount(monaco) {
     monacoRef.current = monaco;
@@ -71,11 +134,13 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     setMyClientId(ydoc.clientID);
 
     const provider = new WebsocketProvider(WS_URL, roomId, ydoc);
-    const ytext = ydoc.getText('monaco');
-    const ymeta = ydoc.getMap('meta');
+    const yfiles = ydoc.getMap('files');
+    const youtput = ydoc.getMap('output');
 
-    ytextRef.current = ytext;
-    ymetaRef.current = ymeta;
+    ydocRef.current = ydoc;
+    yfilesRef.current = yfiles;
+    youtputRef.current = youtput;
+    providerRef.current = provider;
 
     const handleStatus = ({ status: nextStatus }) => setStatus(nextStatus);
     provider.on('status', handleStatus);
@@ -93,17 +158,37 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     provider.awareness.on('change', updateUsers);
     updateUsers();
 
-    const updateLanguage = () => {
-      const syncedLang = ymeta.get('language');
-      if (syncedLang) setLanguage(syncedLang);
+    const updateFiles = () => {
+      const list = Array.from(yfiles.keys());
+      if (list.length > 0) {
+        setFiles(list);
+        setActiveFile((prev) => (list.includes(prev) ? prev : list[0]));
+      }
     };
-    ymeta.observe(updateLanguage);
-    updateLanguage();
+    yfiles.observe(updateFiles);
+    updateFiles();
+
+    const updateOutput = () => {
+      if (youtput.size > 0) {
+        setOutput({
+          stdout: youtput.get('stdout') || '',
+          stderr: youtput.get('stderr') || '',
+          exitCode: youtput.get('exitCode') ?? null,
+          ranBy: youtput.get('ranBy') || '',
+          file: youtput.get('file') || '',
+        });
+        setShowConsole(true);
+      }
+    };
+    youtput.observe(updateOutput);
+    updateOutput();
 
     const handleSync = (isSynced) => {
-      if (isSynced && ytext.length === 0) {
-        const initialLang = ymeta.get('language') || 'javascript';
-        ytext.insert(0, STARTER_CODE[initialLang] || '');
+      if (isSynced && yfiles.size === 0) {
+        ydoc.transact(() => {
+          yfiles.set('main.js', true);
+          ydoc.getText('file:main.js').insert(0, STARTER_CODE.javascript || '');
+        });
       }
     };
     provider.once('sync', handleSync);
@@ -115,60 +200,124 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
       });
     });
 
-    const model = editor.getModel();
-    model.setEOL(0);
-
-    const binding = new MonacoBinding(
-      ytext,
-      model,
-      new Set([editor]),
-      provider.awareness
-    );
+    setEditorReady(true);
 
     cleanupRef.current = () => {
       cursorDisposable.dispose();
       provider.off('sync', handleSync);
       provider.off('status', handleStatus);
       provider.awareness.off('change', updateUsers);
-      ymeta.unobserve(updateLanguage);
-      ytextRef.current = null;
-      ymetaRef.current = null;
+      yfiles.unobserve(updateFiles);
+      youtput.unobserve(updateOutput);
+      bindingRef.current?.destroy();
+      bindingRef.current = null;
+      monacoRef.current?.editor.getModels().forEach((m) => m.dispose());
+      ydocRef.current = null;
+      yfilesRef.current = null;
+      youtputRef.current = null;
+      providerRef.current = null;
       editorRef.current = null;
-      binding.destroy();
       provider.destroy();
       ydoc.destroy();
     };
   }
 
-  function applyStarterCode(targetLang) {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const model = editor.getModel();
-    editor.executeEdits('starter-code', [
-      {
-        range: model.getFullModelRange(),
-        text: STARTER_CODE[targetLang] || '',
-      },
-    ]);
-  }
+  function handleAddFile(e) {
+    e.preventDefault();
+    setFileError('');
 
-  function handleLanguageChange(e) {
-    const nextLang = e.target.value;
-    const ytext = ytextRef.current;
+    const trimmed = newFileName.trim();
+    if (!trimmed) return;
 
-    if (ytext) {
-      const current = ytext.toString().replace(/\r\n/g, '\n').trim();
-      const isStarter =
-        current === '' ||
-        Object.values(STARTER_CODE).some((code) => code.trim() === current);
+    const ydoc = ydocRef.current;
+    const yfiles = yfilesRef.current;
+    if (!ydoc || !yfiles) return;
 
-      if (isStarter) {
-        applyStarterCode(nextLang);
-      }
+    if (yfiles.has(trimmed)) {
+      setFileError('File already exists');
+      setActiveFile(trimmed);
+      return;
     }
 
-    setLanguage(nextLang);
-    ymetaRef.current?.set('language', nextLang);
+    const lang = getLangFromFilename(trimmed);
+    const starter = STARTER_CODE[lang.value] || '';
+
+    ydoc.transact(() => {
+      yfiles.set(trimmed, true);
+      if (starter) {
+        ydoc.getText(`file:${trimmed}`).insert(0, starter);
+      }
+    });
+
+    setNewFileName('');
+    setActiveFile(trimmed);
+  }
+
+  function handleDeleteFile(fileToDelete) {
+    if (files.length <= 1) return;
+
+    const ydoc = ydocRef.current;
+    const yfiles = yfilesRef.current;
+    const monaco = monacoRef.current;
+    if (!ydoc || !yfiles) return;
+
+    if (fileToDelete === activeFile) {
+      bindingRef.current?.destroy();
+      bindingRef.current = null;
+    }
+
+    ydoc.transact(() => {
+      yfiles.delete(fileToDelete);
+      const ytext = ydoc.getText(`file:${fileToDelete}`);
+      if (ytext.length > 0) ytext.delete(0, ytext.length);
+    });
+
+    if (monaco) {
+      const uri = monaco.Uri.parse(`file:///${fileToDelete}`);
+      monaco.editor.getModel(uri)?.dispose();
+    }
+  }
+
+  async function handleRun() {
+    const lang = getLangFromFilename(activeFile).value;
+    if (!RUNNABLE.has(lang) || running) return;
+
+    setRunning(true);
+    setShowConsole(true);
+    try {
+      const res = await fetch(`${API_URL}/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language: lang,
+          filename: activeFile,
+          code: editorRef.current?.getValue() || '',
+          stdin,
+        }),
+      });
+      const data = await res.json();
+      const result = {
+        stdout: data.stdout || '',
+        stderr: data.stderr || data.error || '',
+        exitCode: data.exitCode ?? (res.ok ? 0 : 1),
+        ranBy: name,
+        file: activeFile,
+      };
+
+      ydocRef.current?.transact(() => {
+        Object.entries(result).forEach(([k, v]) => youtputRef.current?.set(k, v));
+      });
+    } catch {
+      setOutput({
+        stdout: '',
+        stderr: 'Could not reach server to run code.',
+        exitCode: 1,
+        ranBy: name,
+        file: activeFile,
+      });
+    } finally {
+      setRunning(false);
+    }
   }
 
   function copyText(field, value) {
@@ -179,12 +328,11 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
 
   function handleDownload() {
     const code = editorRef.current?.getValue() || '';
-    const langObj = LANGUAGES.find((l) => l.value === language) || LANGUAGES[0];
     const blob = new Blob([code], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `main.${langObj.ext}`;
+    a.download = activeFile;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -195,7 +343,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     onLeave();
   }
 
-  const activeLang = LANGUAGES.find((l) => l.value === language) || LANGUAGES[0];
+  const activeLang = getLangFromFilename(activeFile);
 
   return (
     <div className="editor-page">
@@ -260,18 +408,66 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
           </div>
 
           <div className="sidebar-section">
-            <span className="sidebar-label">Language</span>
-            <select
-              className="sidebar-select"
-              value={language}
-              onChange={handleLanguageChange}
-            >
-              {LANGUAGES.map((lang) => (
-                <option key={lang.value} value={lang.value}>
-                  {lang.label}
-                </option>
+            <div className="section-header">
+              <span className="sidebar-label">Files ({files.length})</span>
+              <button
+                type="button"
+                className="mini-btn"
+                onClick={() => setManageFiles((prev) => !prev)}
+              >
+                {manageFiles ? 'Done' : 'Manage'}
+              </button>
+            </div>
+
+            <form onSubmit={handleAddFile} className="add-file-form">
+              <input
+                placeholder="e.g. main.cpp"
+                value={newFileName}
+                onChange={(e) => {
+                  setNewFileName(e.target.value);
+                  setFileError('');
+                }}
+              />
+              <button type="submit" className="mini-btn">
+                + Add
+              </button>
+            </form>
+            {fileError && <span className="file-error">{fileError}</span>}
+
+            <ul className="file-list">
+              {files.map((file) => (
+                <li key={file} className="file-row">
+                  <button
+                    type="button"
+                    className={`file-item ${file === activeFile ? 'active' : ''}`}
+                    onClick={() => setActiveFile(file)}
+                  >
+                    <span className="file-name">{file}</span>
+                    {!manageFiles && (
+                      <span className="file-lang">
+                        {getLangFromFilename(file).label}
+                      </span>
+                    )}
+                  </button>
+
+                  {manageFiles && (
+                    <button
+                      type="button"
+                      className="delete-file-btn"
+                      disabled={files.length <= 1}
+                      title={
+                        files.length <= 1
+                          ? 'At least one file is required'
+                          : `Delete ${file}`
+                      }
+                      onClick={() => handleDeleteFile(file)}
+                    >
+                      Delete
+                    </button>
+                  )}
+                </li>
               ))}
-            </select>
+            </ul>
           </div>
 
           <div className="sidebar-section">
@@ -292,10 +488,18 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
           <div className="editor-tabbar">
             <div className="editor-tab">
               <span className="tab-dot" />
-              <span>main.{activeLang.ext}</span>
+              <span>{activeFile}</span>
             </div>
 
             <div className="editor-actions">
+              <button
+                type="button"
+                className="run-btn"
+                disabled={running || !RUNNABLE.has(activeLang.value)}
+                onClick={handleRun}
+              >
+                {running ? 'Running...' : '▶ Run'}
+              </button>
               <button
                 type="button"
                 className="mini-btn"
@@ -314,13 +518,6 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
               <button
                 type="button"
                 className="mini-btn"
-                onClick={() => applyStarterCode(language)}
-              >
-                Reset Starter
-              </button>
-              <button
-                type="button"
-                className="mini-btn"
                 onClick={() => copyText('code', editorRef.current?.getValue() || '')}
               >
                 {copiedField === 'code' ? 'Copied' : 'Copy Code'}
@@ -334,7 +531,6 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
           <div className="editor-canvas">
             <Editor
               height="100%"
-              language={language}
               theme="collab-dark"
               beforeMount={handleBeforeMount}
               onMount={handleEditorMount}
@@ -350,6 +546,37 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
               }}
             />
           </div>
+
+          {showConsole && (
+            <div className="output-panel">
+              <div className="output-header">
+                <span>
+                  Output{output.file ? ` — ${output.file}` : ''}
+                  {output.ranBy ? ` (ran by ${output.ranBy})` : ''}
+                </span>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => setShowConsole(false)}
+                >
+                  Close
+                </button>
+              </div>
+              <div className="output-body">
+                <textarea
+                  className="stdin-box"
+                  placeholder="Optional stdin input..."
+                  value={stdin}
+                  onChange={(e) => setStdin(e.target.value)}
+                />
+                <pre className="output-pre">
+                  {output.stdout}
+                  {output.stderr && <span className="output-err">{output.stderr}</span>}
+                  {!output.stdout && !output.stderr && 'No output yet.'}
+                </pre>
+              </div>
+            </div>
+          )}
 
           <footer className="editor-statusbar">
             <span>Ln {cursorPos.lineNumber}, Col {cursorPos.column}</span>
