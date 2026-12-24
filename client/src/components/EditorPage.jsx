@@ -245,6 +245,25 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     });
   }
 
+  function handleAddUntitled() {
+    const ydoc = ydocRef.current;
+    const yfiles = yfilesRef.current;
+    if (!ydoc || !yfiles) return;
+
+    let i = 1;
+    let filename = `untitled-${i}`;
+    while (yfiles.has(filename)) {
+      i += 1;
+      filename = `untitled-${i}`;
+    }
+
+    ydoc.transact(() => {
+      yfiles.set(filename, true);
+    });
+
+    openFile(filename);
+  }
+
   function handleAddFile(e) {
     e.preventDefault();
     setFileError('');
@@ -540,6 +559,14 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
                   </button>
                 </div>
               ))}
+              <button
+                type="button"
+                className="add-tab-btn"
+                title="New untitled file"
+                onClick={handleAddUntitled}
+              >
+                +
+              </button>
             </div>
 
             <div className="editor-actions">
