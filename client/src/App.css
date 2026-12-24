@@ -228,7 +228,8 @@ body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background:
   color: #c9d1d9;
   cursor: pointer;
 }
-.mini-btn:hover { background: #30363d; }
+.mini-btn:hover:not(:disabled) { background: #30363d; }
+.mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .add-file-form {
   display: flex;
@@ -371,32 +372,84 @@ body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background:
   padding: 0 12px 0 0;
   background: #161b22;
   border-bottom: 1px solid #30363d;
+  gap: 12px;
+}
+
+.tabs-scroll {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* Edge/IE */
+}
+
+.tabs-scroll::-webkit-scrollbar {
+  display: none; /* Chrome, Brave, Safari */
 }
 
 .editor-tab {
   height: 100%;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  background: #0d1117;
+  gap: 7px;
+  padding: 0 10px 0 12px;
+  background: #161b22;
   border-right: 1px solid #30363d;
-  border-top: 2px solid #3b82f6;
+  border-top: 2px solid transparent;
   font-size: 13px;
+  color: #8b949e;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.editor-tab:hover {
+  background: #1c2128;
+  color: #e6edf3;
+}
+
+.editor-tab.active {
+  background: #0d1117;
+  border-top-color: #3b82f6;
   color: #e6edf3;
 }
 
 .tab-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
+  background: transparent;
+  flex-shrink: 0;
+}
+
+.editor-tab.active .tab-dot {
   background: #3b82f6;
+}
+
+.tab-close {
+  border: none;
+  background: transparent;
+  color: #8b949e;
+  font-size: 15px;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tab-close:hover {
+  background: #30363d;
+  color: #e6edf3;
 }
 
 .editor-actions {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .run-btn {
@@ -420,8 +473,21 @@ body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background:
 }
 
 .editor-canvas {
+  position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.empty-editor {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0d1117;
+  color: #8b949e;
+  font-size: 14px;
 }
 
 .output-panel {

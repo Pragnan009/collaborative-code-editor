@@ -1,4 +1,6 @@
+require('dotenv').config();
 const http = require('http');
+const https = require('https');
 const WebSocket = require('ws');
 const { setupWSConnection } = require('y-websocket/bin/utils');
 
@@ -7,6 +9,34 @@ const roomClients = new Map(); // roomId -> active connection count
 
 const RUN_URL = 'https://api.onlinecompiler.io/api/v2/piston/execute';
 const RUNNABLE = new Set(['javascript', 'typescript', 'python', 'c', 'cpp']);
+
+function postJsonIPv4(url, headers, payload) {
+  return new Promise((resolve, reject) => {
+    const body = JSON.stringify(payload);
+    const req = https.request(
+      url,
+      {
+        method: 'POST',
+        family: 4, // Force IPv4 to avoid Windows/undici IPv6 timeouts
+        timeout: 15000,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+          ...headers,
+        },
+      },
+      (res) => {
+        let raw = '';
+        res.on('data', (chunk) => (raw += chunk));
+        res.on('end', () => resolve({ status: res.statusCode, raw }));
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('Request to compiler API timed out')));
+    req.on('error', reject);
+    req.write(body);
+    req.end();
+  });
+}
 
 const server = http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -71,24 +101,35 @@ const server = http.createServer((req, res) => {
           return res.end(JSON.stringify({ error: `Running ${language} is not supported` }));
         }
 
-        const apiRes = await fetch(RUN_URL, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: process.env.ONLINECOMPILER_API_KEY,
-          },
-          body: JSON.stringify({
+        const apiKey = process.env.ONLINECOMPILER_API_KEY.trim();
+        const apiRes = await postJsonIPv4(
+          RUN_URL,
+          { Authorization: apiKey },
+          {
             language,
             version: '*',
             files: [{ name: filename || `main.${language}`, content: code }],
             stdin,
-          }),
-        });
+          }
+        );
 
-        const data = await apiRes.json();
+        let data = {};
+        try {
+          data = JSON.parse(apiRes.raw);
+        } catch {
+          console.error('Non-JSON response from compiler API:', apiRes.status, apiRes.raw);
+          res.writeHead(502, { 'Content-Type': 'application/json' });
+          return res.end(
+            JSON.stringify({
+              error: `Compiler API error (${apiRes.status}): ${apiRes.raw.slice(0, 200)}`,
+            })
+          );
+        }
+
+        const ok = apiRes.status >= 200 && apiRes.status < 300;
         const run = data.run || {};
 
-        res.writeHead(apiRes.ok ? 200 : apiRes.status, {
+        res.writeHead(ok ? 200 : apiRes.status, {
           'Content-Type': 'application/json',
         });
         return res.end(
@@ -98,9 +139,10 @@ const server = http.createServer((req, res) => {
             exitCode: run.code ?? null,
           })
         );
-      } catch {
+      } catch (err) {
+        console.error('RUN ERROR:', err);
         res.writeHead(500, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify({ error: 'Failed to execute code' }));
+        return res.end(JSON.stringify({ error: err.message || 'Failed to execute code' }));
       }
     });
     return;

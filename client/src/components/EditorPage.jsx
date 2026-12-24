@@ -34,6 +34,7 @@ function getLangFromFilename(filename) {
 export default function EditorPage({ name, roomId, passcode, onLeave }) {
   const [users, setUsers] = useState([]);
   const [files, setFiles] = useState(['main.js']);
+  const [openTabs, setOpenTabs] = useState(['main.js']);
   const [activeFile, setActiveFile] = useState('main.js');
   const [newFileName, setNewFileName] = useState('');
   const [fileError, setFileError] = useState('');
@@ -162,6 +163,10 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
       const list = Array.from(yfiles.keys());
       if (list.length > 0) {
         setFiles(list);
+        setOpenTabs((prev) => {
+          const kept = prev.filter((f) => list.includes(f));
+          return kept.length > 0 ? kept : [list[0]];
+        });
         setActiveFile((prev) => (list.includes(prev) ? prev : list[0]));
       }
     };
@@ -222,6 +227,24 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     };
   }
 
+  function openFile(file) {
+    setOpenTabs((prev) => (prev.includes(file) ? prev : [...prev, file]));
+    setActiveFile(file);
+  }
+
+  function closeTab(fileToClose, e) {
+    e.stopPropagation();
+    setOpenTabs((prev) => {
+      const next = prev.filter((f) => f !== fileToClose);
+      if (fileToClose === activeFile) {
+        const closedIndex = prev.indexOf(fileToClose);
+        const fallback = next[closedIndex] || next[closedIndex - 1] || null;
+        setActiveFile(fallback);
+      }
+      return next;
+    });
+  }
+
   function handleAddFile(e) {
     e.preventDefault();
     setFileError('');
@@ -235,7 +258,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
 
     if (yfiles.has(trimmed)) {
       setFileError('File already exists');
-      setActiveFile(trimmed);
+      openFile(trimmed);
       return;
     }
 
@@ -250,7 +273,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     });
 
     setNewFileName('');
-    setActiveFile(trimmed);
+    openFile(trimmed);
   }
 
   function handleDeleteFile(fileToDelete) {
@@ -279,6 +302,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
   }
 
   async function handleRun() {
+    if (!activeFile) return;
     const lang = getLangFromFilename(activeFile).value;
     if (!RUNNABLE.has(lang) || running) return;
 
@@ -327,6 +351,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
   }
 
   function handleDownload() {
+    if (!activeFile) return;
     const code = editorRef.current?.getValue() || '';
     const blob = new Blob([code], { type: 'text/plain' });
     const url = URL.createObjectURL(blob);
@@ -343,7 +368,9 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     onLeave();
   }
 
-  const activeLang = getLangFromFilename(activeFile);
+  const activeLang = activeFile
+    ? getLangFromFilename(activeFile)
+    : { label: 'None', value: 'plaintext' };
 
   return (
     <div className="editor-page">
@@ -440,7 +467,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
                   <button
                     type="button"
                     className={`file-item ${file === activeFile ? 'active' : ''}`}
-                    onClick={() => setActiveFile(file)}
+                    onClick={() => openFile(file)}
                   >
                     <span className="file-name">{file}</span>
                     {!manageFiles && (
@@ -486,16 +513,40 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
 
         <main className="editor-main">
           <div className="editor-tabbar">
-            <div className="editor-tab">
-              <span className="tab-dot" />
-              <span>{activeFile}</span>
+            <div
+              className="tabs-scroll"
+              onWheel={(e) => {
+                if (e.deltaY !== 0) {
+                  e.currentTarget.scrollLeft += e.deltaY;
+                }
+              }}
+            >
+              {openTabs.map((file) => (
+                <div
+                  key={file}
+                  role="tab"
+                  className={`editor-tab ${file === activeFile ? 'active' : ''}`}
+                  onClick={() => setActiveFile(file)}
+                >
+                  <span className="tab-dot" />
+                  <span className="tab-title">{file}</span>
+                  <button
+                    type="button"
+                    className="tab-close"
+                    title={`Close ${file}`}
+                    onClick={(e) => closeTab(file, e)}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
             </div>
 
             <div className="editor-actions">
               <button
                 type="button"
                 className="run-btn"
-                disabled={running || !RUNNABLE.has(activeLang.value)}
+                disabled={running || !activeFile || !RUNNABLE.has(activeLang.value)}
                 onClick={handleRun}
               >
                 {running ? 'Running...' : '▶ Run'}
@@ -518,17 +569,28 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
               <button
                 type="button"
                 className="mini-btn"
+                disabled={!activeFile}
                 onClick={() => copyText('code', editorRef.current?.getValue() || '')}
               >
                 {copiedField === 'code' ? 'Copied' : 'Copy Code'}
               </button>
-              <button type="button" className="mini-btn" onClick={handleDownload}>
+              <button
+                type="button"
+                className="mini-btn"
+                disabled={!activeFile}
+                onClick={handleDownload}
+              >
                 Download
               </button>
             </div>
           </div>
 
           <div className="editor-canvas">
+            {!activeFile && (
+              <div className="empty-editor">
+                Select a file from the sidebar to open it in a tab.
+              </div>
+            )}
             <Editor
               height="100%"
               theme="collab-dark"
