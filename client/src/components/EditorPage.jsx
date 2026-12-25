@@ -93,12 +93,12 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
 
     if (!model) {
       model = monaco.editor.createModel('', lang.value, uri);
-    } else {
-      monaco.editor.setModelLanguage(model, lang.value);
     }
 
     model.setEOL(0);
     editor.setModel(model);
+    monaco.editor.setModelLanguage(model, lang.value);
+    monaco.editor.setTheme('collab-dark');
 
     if (lang.value !== 'javascript' && lang.value !== 'typescript') {
       monaco.editor.setModelMarkers(model, 'javascript', []);
@@ -686,6 +686,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
             )}
             <Editor
               height="100%"
+              language={activeLang.value}
               theme="collab-dark"
               beforeMount={handleBeforeMount}
               onMount={handleEditorMount}
