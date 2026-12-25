@@ -1,7 +1,7 @@
 # CollabCode
 
 A real-time collaborative code editor built with **React**, **Vite**, **Monaco Editor**, **Yjs**, and **y-websocket**. Create or join passcode-protected rooms, edit multiple files in tabs with live collaborator cursors and name tags, and run code together with shared output.
-(LIVE DEMO)[https://collaborative-code-editor-pragnan1.vercel.app/]
+[LIVE DEMO](https://collaborative-code-editor-pragnan1.vercel.app/)
 ## Features
 
 - **Room-based collaboration (no login required)**
