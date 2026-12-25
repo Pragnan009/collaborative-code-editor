@@ -587,9 +587,29 @@ body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background:
 }
 
 /* Remote cursor & selection highlight for y-monaco */
-.yRemoteSelection { background-color: rgba(59, 130, 246, 0.3); }
+.yRemoteSelection {
+  background-color: rgba(59, 130, 246, 0.25);
+}
 .yRemoteSelectionHead {
   position: absolute;
   border-left: 2px solid #3b82f6;
   height: 100%;
+  box-sizing: border-box;
+}
+.yRemoteSelectionHead::after {
+  content: "";
+  position: absolute;
+  top: -16px;
+  left: -2px;
+  padding: 1px 6px;
+  border-radius: 4px 4px 4px 0;
+  background-color: #3b82f6;
+  color: #ffffff;
+  font-family: system-ui, -apple-system, sans-serif;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 10;
 }

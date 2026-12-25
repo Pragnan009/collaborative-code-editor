@@ -49,7 +49,7 @@ export default function LoginPage({ onJoin }) {
         <div className="login-header">
           <div className="brand-badge">&lt;/&gt;</div>
           <h1>CollabCode</h1>
-          <p>Real-time collaborative rooms with Monaco &amp; Yjs</p>
+          <p>Real-time collaborative rooms </p>
         </div>
 
         <div className="segmented-control">

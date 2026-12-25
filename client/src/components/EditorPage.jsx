@@ -76,6 +76,46 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
   }, []);
 
   useEffect(() => {
+    const styleId = 'collab-cursor-styles';
+    let styleEl = document.getElementById(styleId);
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      document.head.appendChild(styleEl);
+    }
+
+    const rules = users
+      .filter((u) => u.clientId !== myClientId)
+      .map((u) => {
+        const safeName = (u.name || 'User')
+          .replace(/\\/g, '\\\\')
+          .replace(/"/g, '\\"');
+        const color = u.color || '#3b82f6';
+        return `
+          .yRemoteSelection-${u.clientId} {
+            background-color: ${color}40;
+          }
+          .yRemoteSelectionHead-${u.clientId} {
+            border-left-color: ${color};
+          }
+          .yRemoteSelectionHead-${u.clientId}::after {
+            content: "${safeName}";
+            background-color: ${color};
+          }
+        `;
+      })
+      .join('\n');
+
+    styleEl.textContent = rules;
+  }, [users, myClientId]);
+
+  useEffect(() => {
+    return () => {
+      document.getElementById('collab-cursor-styles')?.remove();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!editorReady || !activeFile) return;
 
     const editor = editorRef.current;
@@ -692,7 +732,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
               onMount={handleEditorMount}
               options={{
                 fontSize,
-                padding: { top: 14, bottom: 14 },
+                padding: { top: 22, bottom: 14 },
                 minimap: { enabled: true },
                 smoothScrolling: true,
                 cursorBlinking: 'smooth',
