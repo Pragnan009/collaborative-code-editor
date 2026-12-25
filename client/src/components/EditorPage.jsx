@@ -9,6 +9,8 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:1234';
 const WS_URL = import.meta.env.VITE_WS_URL || 'ws://localhost:1234';
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6'];
 const RUNNABLE = new Set(['javascript', 'typescript', 'python', 'c', 'cpp']);
+const ACCEPTED_EXTENSIONS = '.js,.jsx,.ts,.tsx,.py,.c,.cpp,.cc,.h,.hpp,.html,.css,.json,.txt';
+const MAX_UPLOAD_BYTES = 500 * 1024;
 
 const EXT_TO_LANG = {
   js: { label: 'JavaScript', value: 'javascript' },
@@ -67,6 +69,7 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
   const providerRef = useRef(null);
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   useEffect(() => {
     return () => cleanupRef.current?.();
@@ -264,6 +267,52 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
     openFile(filename);
   }
 
+  async function handleUploadFiles(e) {
+    const selected = Array.from(e.target.files || []);
+    e.target.value = '';
+
+    const ydoc = ydocRef.current;
+    const yfiles = yfilesRef.current;
+    if (!selected.length || !ydoc || !yfiles) return;
+
+    setFileError('');
+    const errors = [];
+    let lastOpened = null;
+
+    for (const file of selected) {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        errors.push(`Skipped ${file.name} (max 500 KB).`);
+        continue;
+      }
+
+      const text = (await file.text()).replace(/\r\n?/g, '\n');
+      let filename = file.name;
+
+      if (yfiles.has(filename)) {
+        const dot = filename.lastIndexOf('.');
+        const base = dot > 0 ? filename.slice(0, dot) : filename;
+        const ext = dot > 0 ? filename.slice(dot) : '';
+        let i = 1;
+        while (yfiles.has(`${base}-${i}${ext}`)) {
+          i += 1;
+        }
+        filename = `${base}-${i}${ext}`;
+      }
+
+      ydoc.transact(() => {
+        yfiles.set(filename, true);
+        if (text) {
+          ydoc.getText(`file:${filename}`).insert(0, text);
+        }
+      });
+
+      lastOpened = filename;
+    }
+
+    if (lastOpened) openFile(lastOpened);
+    if (errors.length > 0) setFileError(errors.join(' '));
+  }
+
   function handleAddFile(e) {
     e.preventDefault();
     setFileError('');
@@ -456,13 +505,30 @@ export default function EditorPage({ name, roomId, passcode, onLeave }) {
           <div className="sidebar-section">
             <div className="section-header">
               <span className="sidebar-label">Files ({files.length})</span>
-              <button
-                type="button"
-                className="mini-btn"
-                onClick={() => setManageFiles((prev) => !prev)}
-              >
-                {manageFiles ? 'Done' : 'Manage'}
-              </button>
+              <div className="section-actions">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept={ACCEPTED_EXTENSIONS}
+                  style={{ display: 'none' }}
+                  onChange={handleUploadFiles}
+                />
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  Upload
+                </button>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={() => setManageFiles((prev) => !prev)}
+                >
+                  {manageFiles ? 'Done' : 'Manage'}
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleAddFile} className="add-file-form">
