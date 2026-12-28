@@ -6,6 +6,8 @@ const { setupWSConnection } = require('y-websocket/bin/utils');
 
 const rooms = new Map(); // roomId -> passcode
 const roomClients = new Map(); // roomId -> active connection count
+const roomDeleteTimers = new Map(); // roomId -> timeoutId
+const ROOM_GRACE_MS = 30000; // 30s grace period for refreshes
 
 const RUN_URL = 'https://api.onlinecompiler.io/api/v2/piston/execute';
 const RUNNABLE = new Set(['javascript', 'typescript', 'python', 'c', 'cpp']);
@@ -17,7 +19,7 @@ function postJsonIPv4(url, headers, payload) {
       url,
       {
         method: 'POST',
-        family: 4, // Force IPv4 to avoid Windows/undici IPv6 timeouts
+        family: 4,
         timeout: 15000,
         headers: {
           'Content-Type': 'application/json',
@@ -156,14 +158,26 @@ const wss = new WebSocket.Server({ server });
 
 wss.on('connection', (conn, req) => {
   const roomId = decodeURIComponent((req.url || '/').slice(1).split('?')[0]);
+
+  if (roomDeleteTimers.has(roomId)) {
+    clearTimeout(roomDeleteTimers.get(roomId));
+    roomDeleteTimers.delete(roomId);
+  }
+
   roomClients.set(roomId, (roomClients.get(roomId) || 0) + 1);
 
   conn.on('close', () => {
     const remaining = (roomClients.get(roomId) || 1) - 1;
     if (remaining <= 0) {
       roomClients.delete(roomId);
-      rooms.delete(roomId);
-      console.log(`Room deleted (empty): ${roomId}`);
+      const timer = setTimeout(() => {
+        if ((roomClients.get(roomId) || 0) <= 0) {
+          rooms.delete(roomId);
+          roomDeleteTimers.delete(roomId);
+          console.log(`Room deleted (empty): ${roomId}`);
+        }
+      }, ROOM_GRACE_MS);
+      roomDeleteTimers.set(roomId, timer);
     } else {
       roomClients.set(roomId, remaining);
     }
